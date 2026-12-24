@@ -8,6 +8,9 @@ namespace changhong_ac {
 
 static const char *const TAG = "changhong_ac";
 
+// Longest packet accepted by loop(), used to size the hex log buffer.
+static constexpr size_t MAX_PACKET_SIZE = 64;
+
 void ChanghongDisplaySwitch::write_state(bool state) {
   this->publish_state(state);
   if (this->parent_ != nullptr) {
@@ -45,7 +48,6 @@ void ChanghongAC::setup() {
 
 void ChanghongAC::dump_config() {
   LOG_CLIMATE("", "Changhong / DEXP AC", this);
-  this->check_uart_settings(9600);
 }
 
 climate::ClimateTraits ChanghongAC::traits() {
@@ -111,7 +113,7 @@ void ChanghongAC::loop() {
 
     if (this->rx_buffer_.size() >= 2) {
       size_t expected_len = this->rx_buffer_.at(1) + 2;
-      if (expected_len > 64) {
+      if (expected_len > MAX_PACKET_SIZE) {
         this->rx_buffer_.clear();
         continue;
       }
@@ -217,11 +219,14 @@ void ChanghongAC::send_command_packet_(bool is_user_action) {
 
   this->write_array(pkt);
   this->flush();
-  ESP_LOGD(TAG, "TX Cmd: %s", format_hex_pretty(pkt).c_str());
+  char hex_buf[format_hex_pretty_size(MAX_PACKET_SIZE)];
+  ESP_LOGD(TAG, "TX Cmd: %s", format_hex_pretty_to(hex_buf, pkt.data(), pkt.size(), ' '));
 }
 
 void ChanghongAC::parse_rx_packet_(const std::vector<uint8_t> &packet) {
-  ESP_LOGD(TAG, "RX Pkt (%d bytes): %s", packet.size(), format_hex_pretty(packet).c_str());
+  char hex_buf[format_hex_pretty_size(MAX_PACKET_SIZE)];
+  ESP_LOGD(TAG, "RX Pkt (%u bytes): %s", (unsigned) packet.size(),
+           format_hex_pretty_to(hex_buf, packet.data(), packet.size(), ' '));
   if (packet.size() < 22) return;
 
   uint8_t expected_cs = this->calc_checksum_(packet.data(), packet.size() - 1);
